@@ -34,7 +34,8 @@
         nav .spacer { flex: 1; }
         nav a { color: var(--teks); text-decoration: none; }
         nav a:hover { color: var(--biru); }
-        nav a strong { font-size: 18px; background: var(--gradien); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        nav .brand { cursor: default; }
+        nav a strong, nav .brand strong { font-size: 18px; background: var(--gradien); -webkit-background-clip: text; background-clip: text; color: transparent; }
         nav .btn { padding: 6px 14px; }
 
         main { max-width: 1040px; margin: 32px auto; padding: 0 16px; }
@@ -116,7 +117,12 @@
 </head>
 <body>
 <nav>
-    <a href="{{ route('catalog.index') }}"><strong>Pan Store</strong></a>
+    @if (auth()->user()?->isCustomer())
+        {{-- Pelanggan: nama toko hanya tulisan, ke halaman top up lewat menu "Top Up" --}}
+        <span class="brand"><strong>Pan Store</strong></span>
+    @else
+        <a href="{{ route('catalog.index') }}"><strong>Pan Store</strong></a>
+    @endif
 
     @guest
         {{-- Kanan atas: masuk dan daftar --}}

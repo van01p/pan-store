@@ -24,6 +24,7 @@
         * { box-sizing: border-box; }
         body {
             margin: 0; font-family: system-ui, sans-serif; color: var(--teks); min-height: 100vh;
+            display: flex; flex-direction: column;
             background: linear-gradient(170deg, #ffffff 0%, #ffffff 35%, #f2f8fd 70%, #f4f0fb 100%) fixed;
         }
         a { color: var(--biru); }
@@ -38,7 +39,7 @@
         nav a strong, nav .brand strong { font-size: 18px; background: var(--gradien); -webkit-background-clip: text; background-clip: text; color: transparent; }
         nav .btn { padding: 6px 14px; }
 
-        main { max-width: 1040px; margin: 32px auto; padding: 0 16px; }
+        main { flex: 1 0 auto; width: 100%; max-width: 1040px; margin: 32px auto; padding: 0 16px; }
         .card { background: #fff; border: 1px solid var(--garis); border-radius: 14px; padding: 24px; max-width: 420px; margin: 0 auto; box-shadow: var(--bayangan); }
         .mid { max-width: 640px; }
         .wide { max-width: none; }
@@ -113,6 +114,11 @@
         pre.note { white-space: pre-wrap; font-family: inherit; margin: 0; font-size: 14px; }
         .pagination { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; padding: 0; margin: 16px 0; }
         .pagination a, .pagination span { display: inline-block; padding: 6px 10px; border: 1px solid var(--garis); border-radius: 8px; background: #fff; color: var(--teks); text-decoration: none; font-size: 14px; }
+
+        /* Footer */
+        footer.situs { background: rgba(255, 255, 255, .85); border-top: 1px solid var(--garis);
+                       padding: 16px 24px; font-size: 14px; color: var(--teks-lembut); }
+        footer.situs .isi { max-width: 1040px; margin: 0 auto; }
     </style>
 </head>
 <body>
@@ -171,5 +177,8 @@
 
     @yield('content')
 </main>
+<footer class="situs">
+    <div class="isi">&copy; {{ date('Y') }} Pan Store. All rights reserved.</div>
+</footer>
 </body>
 </html>

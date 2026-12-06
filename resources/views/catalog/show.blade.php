@@ -4,8 +4,8 @@
 
 @section('content')
     @php
-        // Item spesial (pass/bundle) dipisah dari diamond biasa
-        [$spesial, $diamond] = $products->partition(fn ($p) => ! str_contains(strtolower($p->name), 'diamond'));
+        // Item spesial (pass/bundle, termasuk Weekly Diamond Pass) dipisah dari diamond biasa
+        [$spesial, $diamond] = $products->partition(fn ($p) => preg_match('/pass|bundle/i', $p->name) === 1 || $p->sku === 'MLBBWP');
         $rp = fn ($angka) => 'Rp '.number_format($angka, 0, ',', '.');
     @endphp
 
@@ -18,6 +18,11 @@
         .dua-kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
         .dua-kolom label { margin-top: 0; }
         @media (max-width: 560px) { .dua-kolom { grid-template-columns: 1fr; } }
+        .status-id { margin-top: 14px; padding: 10px 14px; border-radius: 10px; font-size: 14px; display: none; }
+        .status-id.tampil { display: block; }
+        .status-id.cek { background: var(--perak); color: var(--teks-lembut); }
+        .status-id.valid { background: #e8f6ee; color: #14532d; }
+        .status-id.salah { background: #fdecec; color: #9b1c1c; }
         .subjudul { margin: 4px 0 12px; font-size: 15px; font-weight: 600; }
         .produk { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
         .produk .option strong { display: block; font-size: 14px; margin-bottom: 6px; }
@@ -75,6 +80,7 @@
                             </div>
                         @endif
                     </div>
+                    <div id="status-id" class="status-id" role="status" aria-live="polite"></div>
                 </div>
             </section>
 
@@ -183,8 +189,78 @@
                     pesanBar.textContent = teks;
                 }
 
+                // ---- Verifikasi ID otomatis (sebelum tombol Pesan Sekarang ditekan) ----
+                const statusId = document.getElementById('status-id');
+                let terverifikasi = null; // {kunci, nickname} kalau ID yang sedang diisi sudah dicek valid
+                let timerCek = null;
+                let nomorCek = 0;
+
+                const kunciId = () => userId.value.trim() + '|' + (serverId ? serverId.value.trim() : '');
+
+                function setStatus(jenis, teks) {
+                    statusId.className = 'status-id' + (jenis ? ' tampil ' + jenis : '');
+                    statusId.textContent = teks || '';
+                }
+
+                // Hanya cek kalau ID kelihatan lengkap, supaya tidak membuang biaya cek di setiap ketikan
+                function idKelihatanLengkap() {
+                    if (!/^\d{5,12}$/.test(userId.value.trim())) return false;
+                    return !serverId || /^\d{4,6}$/.test(serverId.value.trim());
+                }
+
+                async function cekIdOtomatis() {
+                    const kunci = kunciId();
+                    const nomor = ++nomorCek;
+                    setStatus('cek', 'Memeriksa ID...');
+
+                    try {
+                        const res = await fetch(url, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token },
+                            body: JSON.stringify({ user_id: userId.value.trim(), server_id: serverId ? serverId.value.trim() : null }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+
+                        if (nomor !== nomorCek) return; // jawaban lama, ID sudah berubah lagi
+
+                        if (res.ok && data.valid) {
+                            terverifikasi = { kunci, nickname: data.nickname };
+                            setStatus('valid', '\u2713 ID ditemukan. Nickname: ' + (data.nickname || '(tidak tersedia)'));
+                        } else {
+                            terverifikasi = null;
+                            let pesan = data.errors
+                                ? Object.values(data.errors)[0][0]
+                                : (data.message || 'ID tidak valid atau tidak bisa diperiksa.');
+                            if (data.detail) pesan += ' [' + data.detail + ']';
+                            setStatus('salah', pesan);
+                        }
+                    } catch (e) {
+                        if (nomor !== nomorCek) return;
+                        terverifikasi = null;
+                        setStatus('salah', 'Gagal menghubungi server. Coba lagi.');
+                    }
+                }
+
+                function jadwalkanCekId() {
+                    clearTimeout(timerCek);
+                    nomorCek++; // batalkan jawaban yang masih di jalan
+                    terverifikasi = null;
+                    tampilPesan('');
+
+                    if (!idKelihatanLengkap()) {
+                        setStatus('', '');
+                        return;
+                    }
+
+                    setStatus('cek', 'Memeriksa ID...');
+                    timerCek = setTimeout(cekIdOtomatis, 800);
+                }
+
                 radios.forEach((r) => r.addEventListener('change', () => { perbaruiTotal(); tampilPesan(''); }));
-                [userId, serverId].filter(Boolean).forEach((el) => el.addEventListener('input', () => tampilPesan('')));
+                [userId, serverId].filter(Boolean).forEach((el) => el.addEventListener('input', jadwalkanCekId));
+
+                // Kalau halaman dimuat ulang dengan isian lama (misal setelah error), langsung cek lagi
+                if (idKelihatanLengkap()) jadwalkanCekId();
 
                 btnPesan.addEventListener('click', async function () {
                     const id = userId.value.trim();
@@ -203,6 +279,17 @@
                     }
 
                     tampilPesan('');
+
+                    // ID ini sudah diverifikasi otomatis: langsung tampilkan konfirmasi
+                    if (terverifikasi && terverifikasi.kunci === kunciId()) {
+                        document.getElementById('k-nickname').textContent = terverifikasi.nickname || '(nickname tidak tersedia)';
+                        document.getElementById('k-id').textContent = id + (server ? ' (' + server + ')' : '');
+                        document.getElementById('k-produk').textContent = p.dataset.nama;
+                        document.getElementById('k-total').textContent = rupiah(p.dataset.harga);
+                        dialog.showModal();
+                        return;
+                    }
+
                     btnPesan.disabled = true;
                     btnPesan.textContent = 'Memeriksa ID...';
 
@@ -225,9 +312,10 @@
                             document.getElementById('k-total').textContent = rupiah(p.dataset.harga);
                             dialog.showModal();
                         } else {
-                            const pesan = data.errors
+                            let pesan = data.errors
                                 ? Object.values(data.errors)[0][0]
                                 : (data.message || 'ID tidak valid atau tidak bisa diperiksa.');
+                            if (data.detail) pesan += ' [' + data.detail + ']';
                             tampilPesan(pesan);
                         }
                     } catch (e) {

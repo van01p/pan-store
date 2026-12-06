@@ -53,6 +53,7 @@ class CheckoutController extends Controller
                 'valid' => false,
                 'nickname' => null,
                 'message' => 'Layanan cek ID sedang tidak tersedia. Coba lagi nanti.',
+                'detail' => config('panstore.id_check_debug') ? $e->getMessage() : null,
             ], 503);
         }
 

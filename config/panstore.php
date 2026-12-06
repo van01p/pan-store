@@ -11,6 +11,12 @@ return [
     'id_checker' => env('ID_CHECKER', 'fake'),
 
     /*
+    | true = alasan gagal cek ID (pesan dari TokoVoucher, tanpa data rahasia) ikut ditampilkan di halaman game.
+    | Hanya untuk mencari tahu kenapa cek ID gagal. Setelah ketemu, kembalikan ke false.
+    */
+    'id_check_debug' => (bool) env('ID_CHECK_DEBUG', false),
+
+    /*
     | Cara memproses top up setelah pesanan dibayar:
     |   'manual'      = admin/owner memproses sendiri lalu menandai status di panel (bawaan, aman)
     |   'tokovoucher' = web otomatis mengirim top up ke TokoVoucher. SETIAP TRANSAKSI MEMAKAI SALDO ASLI.

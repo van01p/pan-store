@@ -10,9 +10,7 @@ use RuntimeException;
 /**
  * Integrasi TokoVoucher (https://docs.tokovoucher.net).
  *
- * Transaksi baru: GET /v1/transaksi dengan parameter ref_id, produk, tujuan, server_id, member_code, secret
- * (sesuai halaman Integrasi API di member.tokovoucher.net). Cek status memakai signature = md5(MEMBER_CODE:SECRET:REF_ID),
- * begitu juga header webhook.
+ * Signature semua request dan header webhook: md5(MEMBER_CODE:SECRET:REF_ID)
  * Status transaksi: "pending", "sukses", "gagal". Error request: {"status": 0, "error_msg": "..."}
  */
 class TokoVoucherService implements TopupProvider
@@ -24,23 +22,22 @@ class TokoVoucherService implements TopupProvider
 
     public function createTransaction(string $refId, string $productCode, string $destination, ?string $serverId): array
     {
-        return $this->get('/v1/transaksi', [
+        return $this->post('/v1/transaksi', [
             'ref_id' => $refId,
             'produk' => $productCode,
             'tujuan' => $destination,
             'server_id' => $serverId ?? '', // string kosong kalau game tidak punya Server ID
             'member_code' => $this->memberCode(),
-            'secret' => $this->secret(),
+            'signature' => $this->signature($refId),
         ], 30);
     }
 
     public function getStatus(string $refId): array
     {
-        return $this->get('/v1/transaksi/status', [
+        return $this->post('/v1/transaksi/status', [
             'ref_id' => $refId,
             'member_code' => $this->memberCode(),
             'signature' => $this->signature($refId),
-            'secret' => $this->secret(),
         ], 15);
     }
 
@@ -62,14 +59,15 @@ class TokoVoucherService implements TopupProvider
         $this->secret();
     }
 
-    private function get(string $path, array $query, int $timeout): array
+    private function post(string $path, array $payload, int $timeout): array
     {
         try {
             $response = Http::acceptJson()
+                ->asJson()
                 ->timeout($timeout)
-                ->get($this->baseUrl().$path, $query);
+                ->post($this->baseUrl().$path, $payload);
         } catch (ConnectionException) {
-            // Pesan asli sengaja tidak diteruskan (memuat URL beserta secret)
+            // Pesan asli sengaja tidak diteruskan (bisa memuat data sensitif)
             return ['outcome' => 'unknown', 'message' => 'Timeout atau masalah jaringan saat menghubungi TokoVoucher.', 'data' => null];
         }
 

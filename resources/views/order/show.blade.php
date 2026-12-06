@@ -5,13 +5,7 @@
 @section('content')
     @php
         // Item spesial (pass/bundle, termasuk Weekly Diamond Pass) dipisah dari diamond biasa
-        [$spesial, $diamond] = $products->partition(fn ($p) => preg_match('/pass|bundle/i', $p->name) === 1);
-        $spesial = $spesial->sortBy(fn ($p) => match (true) {
-            str_contains(strtolower($p->name), 'weekly diamond pass') => 0,
-            str_contains(strtolower($p->name), 'weekly elite bundle') => 1,
-            str_contains(strtolower($p->name), 'twilight pass') => 2,
-            default => 99,
-        });
+        [$spesial, $diamond] = $products->partition(fn ($p) => preg_match('/pass|bundle/i', $p->name) === 1 || $p->sku === 'MLBBWP');
         $rp = fn ($angka) => 'Rp '.number_format($angka, 0, ',', '.');
     @endphp
 

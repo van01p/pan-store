@@ -12,6 +12,8 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // Akun awal. GANTI password ini sebelum web dipakai sungguhan.
+        // firstOrCreate: password yang sudah diganti lewat menu Akun tidak ditimpa saat seeder dijalankan ulang.
         User::unguarded(function () {
             User::firstOrCreate(
                 ['email' => 'owner@panstore.test'],
@@ -34,6 +36,7 @@ class DatabaseSeeder extends Seeder
             );
         });
 
+        // Mobile Legends (produk TokoVoucher "MLBB ID New", Region Indonesia)
         $game = Game::updateOrCreate(
             ['slug' => 'mobile-legends'],
             [
@@ -43,8 +46,15 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
+        // Kenaikan harga dari harga modal TokoVoucher, dalam persen
         $markupPersen = 12;
 
+        // [nama, kode produk TokoVoucher, harga modal = "Harga kamu" di TokoVoucher per 15/11/2026]
+        // Daftar sengaja diringkas: dari yang termurah, menengah, sampai termahal, ditambah 3 item spesial
+        // (Weekly Elite Bundle, Weekly Diamond Pass, Twilight Pass). Produk lain di luar daftar ini disembunyikan
+        // (soft delete) di bagian bawah, riwayat pesanan tetap aman.
+        // Kalau harga di TokoVoucher berubah, ubah angkanya di sini lalu jalankan "php artisan db:seed" lagi,
+        // atau ubah langsung di menu Produk panel admin.
         $produk = [
             ['5 Diamonds', 'MLBB5', 1621],
             ['20 Diamonds', 'MLBB20', 6486],
@@ -60,8 +70,10 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($produk as [$nama, $sku, $modal]) {
+            // Hitung dengan bilangan bulat dan dibulatkan ke atas: ceil(modal * (100 + markup) / 100)
             $harga = intdiv($modal * (100 + $markupPersen) + 99, 100);
 
+            // withTrashed: kalau produk ini pernah dihapus, dimunculkan lagi
             $product = Product::withTrashed()->firstOrNew(['sku' => $sku]);
             $product->fill([
                 'game_id' => $game->id,
@@ -74,6 +86,7 @@ class DatabaseSeeder extends Seeder
             $product->save();
         }
 
+        // Produk lama (kode APIGames, contoh UPMBL5) disembunyikan. Riwayat pesanan tetap aman (soft delete).
         Product::where('game_id', $game->id)
             ->whereNotIn('sku', array_column($produk, 1))
             ->delete();

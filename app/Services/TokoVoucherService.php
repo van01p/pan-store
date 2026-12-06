@@ -62,8 +62,11 @@ class TokoVoucherService implements TopupProvider
     private function post(string $path, array $payload, int $timeout): array
     {
         try {
+            // Dipaksa lewat IPv4: Whitelist IP TokoVoucher harus cocok dengan alamat yang mereka lihat,
+            // dan koneksi IPv6 membuat alamat itu berbeda dari IPv4 yang didaftarkan.
             $response = Http::acceptJson()
                 ->asJson()
+                ->withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout($timeout)
                 ->post($this->baseUrl().$path, $payload);
         } catch (ConnectionException) {

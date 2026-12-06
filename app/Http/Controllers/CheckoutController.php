@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -53,7 +54,7 @@ class CheckoutController extends Controller
                 'valid' => false,
                 'nickname' => null,
                 'message' => 'Layanan cek ID sedang tidak tersedia. Coba lagi nanti.',
-                'detail' => config('panstore.id_check_debug') ? $e->getMessage() : null,
+                'detail' => config('panstore.id_check_debug') ? $e->getMessage().' | IP server: '.$this->ipServer() : null,
             ], 503);
         }
 
@@ -157,6 +158,18 @@ class CheckoutController extends Controller
             ->firstOrFail();
 
         return view('order.show', compact('order'));
+    }
+
+    /**
+     * Hanya dipakai saat ID_CHECK_DEBUG=true: IP publik server ini, untuk didaftarkan di Whitelist IP TokoVoucher.
+     */
+    private function ipServer(): string
+    {
+        try {
+            return trim(Http::timeout(5)->get('https://api.ipify.org')->body());
+        } catch (\Throwable) {
+            return 'tidak diketahui';
+        }
     }
 
     private function newOrderCode(): string

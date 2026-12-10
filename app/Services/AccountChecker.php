@@ -149,6 +149,9 @@ class AccountChecker
     /**
      * Cek Akun Game APIGames: GET /merchant/{merchant_id}/cek-username/{game_code}
      * Signature = md5(merchant_id . secret_key). Berbayar per cek.
+     *
+     * APIGAMES_ML_ZONE_FORMAT=auto : coba semua format Server ID satu per satu sampai ada yang diterima,
+     * lalu format yang berhasil dicatat di log ("APIGames format zona berhasil").
      */
     private function checkViaApiGames(Game $game, string $userId, ?string $serverId): array
     {
@@ -170,50 +173,62 @@ class AccountChecker
             .'/merchant/'.rawurlencode($merchantId)
             .'/cek-username/'.rawurlencode($gameCode);
 
-        $query = ['signature' => md5($merchantId.$secretKey)]
-            + $this->parameterId($game, $userId, $serverId, $format);
+        $daftarFormat = $format === 'auto'
+            ? ['zone_id', 'concat', 'paren', 'pipe', 'space', 'server_id', 'none']
+            : [$format];
 
-        try {
-            $response = Http::timeout(10)->acceptJson()->get($url, $query);
-        } catch (ConnectionException $e) {
-            // Pesan aslinya memuat URL lengkap beserta signature, jadi hanya bagian awalnya
-            // (jenis error cURL) yang diambil, dan dibuang sama sekali kalau ada tanda URL.
-            $penyebab = trim((string) preg_replace('/\s*\(see https?:.*$/s', '', $e->getMessage()));
+        foreach ($daftarFormat as $f) {
+            $query = ['signature' => md5($merchantId.$secretKey)]
+                + $this->parameterId($game, $userId, $serverId, $f);
 
-            if ($penyebab === '' || stripos($penyebab, 'http') !== false || stripos($penyebab, 'signature') !== false) {
-                $penyebab = 'penyebab tidak diketahui';
+            try {
+                $response = Http::timeout(10)->acceptJson()->get($url, $query);
+            } catch (ConnectionException $e) {
+                // Pesan aslinya memuat URL lengkap beserta signature, jadi hanya bagian awalnya
+                // (jenis error cURL) yang diambil, dan dibuang sama sekali kalau ada tanda URL.
+                $penyebab = trim((string) preg_replace('/\s*\(see https?:.*$/s', '', $e->getMessage()));
+
+                if ($penyebab === '' || stripos($penyebab, 'http') !== false || stripos($penyebab, 'signature') !== false) {
+                    $penyebab = 'penyebab tidak diketahui';
+                }
+
+                throw new RuntimeException('Tidak bisa menghubungi APIGames: '.mb_substr($penyebab, 0, 200));
             }
 
-            throw new RuntimeException('Tidak bisa menghubungi APIGames: '.mb_substr($penyebab, 0, 200));
-        }
-
-        if ($response->failed()) {
-            throw new RuntimeException('APIGames membalas HTTP '.$response->status().' saat cek username.');
-        }
-
-        $json = $response->json();
-
-        // Respons normal: data.is_valid true (ditemukan) atau false (tidak ditemukan)
-        if (is_array($json) && isset($json['data']['is_valid'])) {
-            if (! filter_var($json['data']['is_valid'], FILTER_VALIDATE_BOOLEAN)) {
-                return $this->tidakValid('ID game tidak ditemukan. Periksa lagi User ID dan Server ID.');
+            if ($response->failed()) {
+                throw new RuntimeException('APIGames membalas HTTP '.$response->status().' saat cek username.');
             }
 
-            $nickname = trim((string) ($json['data']['username'] ?? ''));
+            $json = $response->json();
 
-            return ['valid' => true, 'nickname' => $nickname !== '' ? $nickname : null, 'message' => null];
+            // Respons normal: data.is_valid true (ditemukan) atau false (tidak ditemukan)
+            if (is_array($json) && isset($json['data']['is_valid'])) {
+                if (filter_var($json['data']['is_valid'], FILTER_VALIDATE_BOOLEAN)) {
+                    $nickname = trim((string) ($json['data']['username'] ?? ''));
+
+                    Log::info('APIGames format zona berhasil', ['format_zona' => $f]);
+
+                    return ['valid' => true, 'nickname' => $nickname !== '' ? $nickname : null, 'message' => null];
+                }
+
+                Log::warning('APIGames: ID tidak ditemukan', ['format_zona' => $f]);
+
+                continue;
+            }
+
+            // APIGames menolak bentuk ID-nya (contoh pesan: "Invalid User ID Or Zone ID")
+            $pesanApi = is_array($json) ? (string) ($json['error_msg'] ?? $json['message'] ?? '') : '';
+
+            if (preg_match('/invalid\s+user\s*id|zone\s*id/i', $pesanApi) === 1) {
+                Log::warning('APIGames menolak User ID / Zone ID', ['pesan' => $pesanApi, 'format_zona' => $f]);
+
+                continue;
+            }
+
+            throw new RuntimeException('Respons cek username APIGames tidak dikenali: '.($pesanApi !== '' ? $pesanApi : 'tanpa pesan'));
         }
 
-        // APIGames menolak bentuk ID-nya (contoh pesan: "Invalid User ID Or Zone ID")
-        $pesanApi = is_array($json) ? (string) ($json['error_msg'] ?? $json['message'] ?? '') : '';
-
-        if (preg_match('/invalid\s+user\s*id|zone\s*id/i', $pesanApi) === 1) {
-            Log::warning('APIGames menolak User ID / Zone ID', ['pesan' => $pesanApi, 'format_zona' => $format]);
-
-            return $this->tidakValid('ID game tidak valid. Periksa lagi User ID dan Server ID.');
-        }
-
-        throw new RuntimeException('Respons cek username APIGames tidak dikenali: '.($pesanApi !== '' ? $pesanApi : 'tanpa pesan'));
+        return $this->tidakValid('ID game tidak valid. Periksa lagi User ID dan Server ID.');
     }
 
     /**

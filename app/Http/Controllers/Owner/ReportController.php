@@ -28,7 +28,7 @@ class ReportController extends Controller
         $tahun = max(2000, min(2100, (int) $request->input('tahun', now()->year)));
 
         $tahunTersedia = Order::where('status', Order::STATUS_SUCCESS)
-            ->selectRaw('DISTINCT YEAR('.self::TANGGAL.') as tahun')
+            ->selectRaw('DISTINCT '.$this->tahunSql().' as tahun')
             ->pluck('tahun')
             ->map(fn ($t) => (int) $t)
             ->push(now()->year)
@@ -39,8 +39,8 @@ class ReportController extends Controller
             ->all();
 
         $baris = Order::where('status', Order::STATUS_SUCCESS)
-            ->whereRaw('YEAR('.self::TANGGAL.') = ?', [$tahun])
-            ->selectRaw('MONTH('.self::TANGGAL.') as bulan, COUNT(*) as jumlah, SUM(price) as pendapatan, SUM(cost_price) as modal')
+            ->whereRaw($this->tahunSql().' = ?', [$tahun])
+            ->selectRaw($this->bulanSql().' as bulan, COUNT(*) as jumlah, SUM(price) as pendapatan, SUM(cost_price) as modal')
             ->groupBy('bulan')
             ->get()
             ->keyBy('bulan');
@@ -143,6 +143,21 @@ class ReportController extends Controller
 
             fclose($out);
         }, $nama, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    // YEAR() dan MONTH() hanya ada di MySQL/MariaDB. SQLite memakai strftime().
+    private function tahunSql(): string
+    {
+        return DB::getDriverName() === 'sqlite'
+            ? "CAST(strftime('%Y', ".self::TANGGAL.') AS INTEGER)'
+            : 'YEAR('.self::TANGGAL.')';
+    }
+
+    private function bulanSql(): string
+    {
+        return DB::getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', ".self::TANGGAL.') AS INTEGER)'
+            : 'MONTH('.self::TANGGAL.')';
     }
 
     private function ambilPesananBulan(int $tahun, int $bulan): array

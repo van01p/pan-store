@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\RecordAuditLog;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -19,6 +20,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'audit' => RecordAuditLog::class,
         ]);
+
+        // Header keamanan dasar untuk semua response
+        $middleware->append(SecurityHeaders::class);
 
         // Di ngrok dan Railway semua request lewat proxy. Tanpa ini IP pelanggan,
         // HTTPS, dan alamat dari route() terbaca salah.
